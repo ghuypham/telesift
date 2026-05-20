@@ -1,0 +1,20 @@
+node_modules/
+dist/
+
+# Secrets — never commit anything matching .env, but keep the template
+.env*
+!.env.example
+
+# Telegram session + downloaded media + local SQLite
+*.session
+data/
+*.db
+*.db-journal
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Local workflow artifacts (Claude Code config + planning history)
+.claude/
+plans/

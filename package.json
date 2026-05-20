@@ -1,0 +1,22 @@
+{
+  "name": "tg-signal-filter",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Track Telegram messages across groups/channels/DMs, filter with an LLM prompt, push matches to a single web UI in real time.",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "login": "bun run src/login.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.32.1",
+    "dotenv": "^16.4.5",
+    "input": "^1.0.1",
+    "openai": "^6.38.0",
+    "telegram": "^2.26.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.5.4"
+  }
+}

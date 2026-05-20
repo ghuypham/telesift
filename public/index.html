@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Signal Filter</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/style.css" />
+    <script>
+      // Apply theme BEFORE the stylesheet paints to avoid a light→dark flash.
+      // Manual choice in localStorage wins; otherwise follow system preference.
+      (function () {
+        try {
+          var saved = localStorage.getItem("theme");
+          var dark = saved
+            ? saved === "dark"
+            : window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+        } catch (e) { /* localStorage may be blocked in private mode — fall through to light */ }
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="app">
+      <!-- ============ HEADER ============ -->
+      <header class="brand-header">
+        <div class="header-inner">
+          <div class="brand">
+            <span class="brand-mark">Signal Filter</span>
+            <span class="brand-eyebrow">Telegram × LLM</span>
+          </div>
+
+          <div class="header-controls">
+            <button id="tg-chip" class="chip" type="button" title="Click to set up Telegram">
+              <span class="chip-dot"></span>
+              <span class="chip-label">tg</span>
+              <span class="chip-value" id="tg-chip-value">…</span>
+            </button>
+            <button id="provider-chip" class="chip" type="button" title="Click to change LLM provider">
+              <span class="chip-dot"></span>
+              <span class="chip-label">llm</span>
+              <span class="chip-value" id="llm-chip-value">…</span>
+            </button>
+
+            <div class="ws-status" title="WebSocket">
+              <span id="ws-dot" class="ws-dot"></span>
+              <span id="ws-text">connecting</span>
+            </div>
+
+            <button id="notify-btn" class="icon-btn" type="button" title="Browser notifications">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+              </svg>
+            </button>
+            <label class="icon-btn" id="sound-toggle-wrap" title="Sound on new matches">
+              <input type="checkbox" id="sound-toggle" checked style="display:none" />
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              </svg>
+            </label>
+            <button id="theme-toggle" class="icon-btn" type="button" title="Toggle light / dark theme" aria-label="Toggle theme">
+              <svg class="theme-icon-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+              </svg>
+              <svg class="theme-icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+              </svg>
+            </button>
+            <button id="guide-btn" class="guide-btn" type="button">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+                <path d="M12 17h.01"/>
+              </svg>
+              Guide
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- ============ WORKSPACE ============ -->
+      <div class="workspace">
+        <aside class="sidebar">
+          <h2 class="eyebrow">Rules</h2>
+          <form id="rule-form" class="rule-form">
+            <div class="field">
+              <label class="field-label" for="preset-picker">Start from preset</label>
+              <select id="preset-picker">
+                <option value="">— Custom (no shape) —</option>
+              </select>
+            </div>
+            <input type="hidden" id="rule-shape-code" name="shapeCode" value="" />
+            <div class="field">
+              <label class="field-label" for="rule-name">Name</label>
+              <input id="rule-name" name="name" placeholder="XAUUSD signals" required />
+            </div>
+            <div class="field">
+              <label class="field-label" for="rule-prompt">Prompt</label>
+              <textarea
+                id="rule-prompt"
+                name="prompt"
+                rows="4"
+                placeholder="XAUUSD or GOLD scalping signals with entry, SL, TP. Skip news, charts, chitchat."
+                required
+              ></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="rule-mode">Scope</label>
+              <select name="mode" id="rule-mode">
+                <option value="all">all chats</option>
+                <option value="groups">groups only</option>
+                <option value="channels">channels only</option>
+                <option value="dms">direct messages</option>
+                <option value="custom">custom — folders &amp; chats</option>
+              </select>
+            </div>
+
+            <div id="custom-picker" class="custom-picker" hidden>
+              <details open>
+                <summary>Telegram folders</summary>
+                <div class="multi-picker" id="folder-picker">
+                  <div class="empty">Connect Telegram first.</div>
+                </div>
+              </details>
+              <details>
+                <summary>Specific chats</summary>
+                <div class="multi-picker" id="chat-picker"></div>
+              </details>
+              <p class="picker-hint">Matches if message is in ANY selected folder OR chat.</p>
+            </div>
+
+            <button type="submit" class="btn-primary">Add rule</button>
+          </form>
+
+          <ul id="rules-list" class="rule-list"></ul>
+        </aside>
+
+        <main class="main">
+          <!-- Stats strip — single dense row -->
+          <div id="stats-strip" class="stats-strip"></div>
+
+          <!-- Feed tabs -->
+          <div class="feed-tabs">
+            <button type="button" class="tab" data-tab="activity">
+              activity
+            </button>
+            <button type="button" class="tab active" data-tab="matches">
+              matches
+              <span class="tab-badge zero" id="tab-matches-badge">0</span>
+            </button>
+            <button type="button" class="tab" data-tab="queue">
+              in flight
+              <span class="tab-badge zero" id="tab-queue-badge">0</span>
+            </button>
+            <span class="spacer"></span>
+            <select id="rule-filter" title="Filter matches by rule">
+              <option value="">all rules</option>
+            </select>
+            <span id="count"></span>
+          </div>
+
+          <ul id="messages" class="feed-list" data-tab-content="matches"></ul>
+          <ul id="activity-feed" class="feed-list activity-deck" data-tab-content="activity" hidden></ul>
+          <ul id="queue-feed" class="feed-list activity-deck" data-tab-content="queue" hidden></ul>
+        </main>
+      </div>
+    </div>
+
+    <!-- ============ TELEGRAM MODAL ============ -->
+    <dialog id="tg-modal">
+      <form method="dialog">
+        <span class="modal-eyebrow">connection</span>
+        <h2 class="modal-title">Telegram</h2>
+        <div class="wizard-steps">
+          <div class="wizard-step" data-wizard="creds"></div>
+          <div class="wizard-step" data-wizard="phone"></div>
+          <div class="wizard-step" data-wizard="code"></div>
+          <div class="wizard-step" data-wizard="password"></div>
+          <div class="wizard-step" data-wizard="connected"></div>
+        </div>
+
+        <section data-step="creds" hidden>
+          <p class="modal-hint">Get API credentials from <a href="https://my.telegram.org/apps" target="_blank" rel="noopener">my.telegram.org/apps</a>. Stored locally in <code>data/tracker.db</code>.</p>
+          <label>api id
+            <input id="tg-apiid" type="text" inputmode="numeric" placeholder="12345678" />
+          </label>
+          <label>api hash
+            <input id="tg-apihash" type="text" autocomplete="off" placeholder="abc123…" />
+          </label>
+          <div class="modal-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn-ghost" id="tg-cancel-creds">Cancel</button>
+            <button type="button" class="btn-primary" id="tg-save-creds">Save &amp; continue</button>
+          </div>
+        </section>
+
+        <section data-step="phone" hidden>
+          <p class="modal-hint">Enter the phone number tied to your Telegram account.</p>
+          <label>phone number
+            <input id="tg-phone" type="tel" autocomplete="off" placeholder="+84…" />
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="btn-ghost" id="tg-back-to-creds">← edit api creds</button>
+            <span class="spacer"></span>
+            <button type="button" class="btn-ghost" id="tg-cancel-phone">Cancel</button>
+            <button type="button" class="btn-primary" id="tg-submit-phone">Send code</button>
+          </div>
+        </section>
+
+        <section data-step="code" hidden>
+          <p class="modal-hint">Telegram just sent a code to your other devices (or SMS as fallback).</p>
+          <label>code
+            <input id="tg-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="12345" />
+          </label>
+          <div class="modal-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn-ghost" id="tg-cancel-code">Cancel</button>
+            <button type="button" class="btn-primary" id="tg-submit-code">Continue</button>
+          </div>
+        </section>
+
+        <section data-step="password" hidden>
+          <p class="modal-hint">Two-factor auth is enabled — enter your cloud password.</p>
+          <label>2fa password
+            <input id="tg-password" type="password" autocomplete="current-password" />
+          </label>
+          <div class="modal-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn-ghost" id="tg-cancel-password">Cancel</button>
+            <button type="button" class="btn-primary" id="tg-submit-password">Sign in</button>
+          </div>
+        </section>
+
+        <section data-step="connected" hidden>
+          <p class="modal-hint">Connected as <strong id="tg-username"></strong>. Pipeline is listening for new messages.</p>
+          <div class="modal-actions">
+            <button type="button" class="btn-ghost" id="tg-rotate-creds">Change api creds</button>
+            <span class="spacer"></span>
+            <button type="button" class="btn-ghost" id="tg-close">Close</button>
+            <button type="button" class="btn-danger" id="tg-logout">Log out</button>
+          </div>
+        </section>
+
+        <div id="tg-status"></div>
+      </form>
+    </dialog>
+
+    <!-- ============ LLM MODAL ============ -->
+    <dialog id="llm-modal">
+      <form id="llm-form" method="dialog">
+        <span class="modal-eyebrow">inference</span>
+        <h2 class="modal-title">LLM Provider</h2>
+        <p class="modal-hint">Saved to local DB. Overrides any <code>LLM_*</code> values in <code>.env</code>.</p>
+
+        <label>provider
+          <select name="provider" id="llm-provider">
+            <option value="anthropic">Anthropic (Claude)</option>
+            <option value="openai">OpenAI</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="groq">Groq</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="together">Together</option>
+            <option value="ollama">Ollama (local)</option>
+            <option value="custom">Custom (OpenAI-compatible)</option>
+          </select>
+        </label>
+
+        <label>api key
+          <input name="apiKey" id="llm-apikey" type="password" autocomplete="off" placeholder="leave blank to keep current" />
+        </label>
+        <p class="modal-hint" id="llm-apikey-hint" style="margin: -8px 0 0;"></p>
+
+        <div class="field">
+          <div class="model-row">
+            <div class="model-row-label">
+              <span class="field-label">model</span>
+              <span class="field-sub" id="llm-model-hint"></span>
+            </div>
+            <button type="button" class="inline-action" id="llm-load-models">Load models</button>
+          </div>
+          <input name="model" id="llm-model" type="text" autocomplete="off" placeholder="(use default)" list="llm-model-list" />
+          <datalist id="llm-model-list"></datalist>
+        </div>
+
+        <details id="llm-advanced">
+          <summary>Advanced</summary>
+          <label style="margin-top: 12px;">base url
+            <input name="baseURL" id="llm-baseurl" type="text" autocomplete="off" placeholder="e.g. http://localhost:11434/v1" />
+          </label>
+          <p class="modal-hint" style="margin: 6px 0 0;">Required for "custom"; overrides preset otherwise.</p>
+        </details>
+
+        <div id="llm-status"></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" id="llm-test">Test</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn-ghost" id="llm-cancel">Cancel</button>
+          <button type="button" class="btn-primary" id="llm-save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- ============ GUIDE MODAL ============ -->
+    <dialog id="guide-modal">
+      <form method="dialog">
+        <span class="modal-eyebrow">onboarding</span>
+        <h2 class="modal-title">Three steps to live signals</h2>
+        <div class="guide-steps">
+          <div class="guide-step-card">
+            <div class="guide-step-num">1</div>
+            <div class="guide-step-content">
+              <h3>Connect Telegram</h3>
+              <ol>
+                <li>Click the <code>tg</code> chip in the header.</li>
+                <li>Open <a href="https://my.telegram.org/apps" target="_blank" rel="noopener">my.telegram.org/apps</a>, log in, create an app, copy <strong>api_id</strong> + <strong>api_hash</strong>.</li>
+                <li>Paste them, click <em>Save &amp; continue</em>.</li>
+                <li>Enter phone → code → 2FA password if enabled.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="guide-step-card">
+            <div class="guide-step-num">2</div>
+            <div class="guide-step-content">
+              <h3>Pick an LLM provider</h3>
+              <ol>
+                <li>Click the <code>llm</code> chip.</li>
+                <li>Cheapest: <strong>Gemini Flash</strong> or <strong>Groq</strong> (free tier). Best on screenshots: <strong>Claude Haiku</strong> / <strong>GPT-4o-mini</strong>.</li>
+                <li>Key pages:
+                  <a href="https://console.anthropic.com/" target="_blank" rel="noopener">Anthropic</a> ·
+                  <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI</a> ·
+                  <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a> ·
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini</a>
+                </li>
+                <li><em>Load models</em> pulls the list straight from your account.</li>
+                <li><em>Test</em> verifies the key. <em>Save</em> persists + switches live.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="guide-step-card">
+            <div class="guide-step-num">3</div>
+            <div class="guide-step-content">
+              <h3>Write a rule</h3>
+              <ol>
+                <li>Fill name + prompt in the left sidebar.</li>
+                <li>Example: <code>XAUUSD or GOLD scalping signals with entry, SL, TP. Skip news, charts, chitchat.</code></li>
+                <li>Pick scope: <em>all</em>, <em>channels only</em>, or <em>custom</em> to combine Telegram folders + specific chats.</li>
+                <li><em>Add rule</em>. Matches appear live with sound + browser notification.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="guide-step-card tip">
+            <div class="guide-step-num">★</div>
+            <div class="guide-step-content">
+              <h3>Tips</h3>
+              <ol>
+                <li><strong>OCR is automatic</strong> — screenshots get fed to the LLM with the caption. Use a vision-capable model.</li>
+                <li><strong>Tighten scope</strong> to cut LLM cost — use <em>custom</em> with 2–3 trusted channels.</li>
+                <li><em>activity</em> tab is the engineering log — watch every event flow through.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button type="button" class="btn-primary" id="guide-close">Got it</button>
+        </div>
+      </form>
+    </dialog>
+
+    <audio id="ping" preload="auto">
+      <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=" type="audio/wav" />
+    </audio>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
