@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "tg-signal-filter",
+      "name": "telesift",
       "dependencies": {
         "@anthropic-ai/sdk": "^0.32.1",
         "dotenv": "^16.4.5",

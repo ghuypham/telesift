@@ -1,5 +1,5 @@
 {
-  "name": "tg-signal-filter",
+  "name": "telesift",
   "version": "0.1.0",
   "type": "module",
   "description": "Track Telegram messages across groups/channels/DMs, filter with an LLM prompt, push matches to a single web UI in real time.",

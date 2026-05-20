@@ -1,6 +1,6 @@
-# TG Signal Filter
+# Telesift
 
-Track every Telegram message you have access to (groups, channels, DMs), filter them with a free-form prompt (e.g. *"XAUUSD scalping signals only"*), and see the matches in one live web UI. Audio + browser notifications so you never miss a signal.
+**Tele**gram + **sift** — track every Telegram message you have access to (groups, channels, DMs), sift them with a free-form prompt (e.g. *"XAUUSD scalping signals only"*), and see the matches in one live web UI. Audio + browser notifications so you never miss a signal.
 
 Stack: **Bun + TypeScript**, **GramJS** (Telegram user-mode MTProto), pluggable LLM provider (Anthropic / OpenAI / OpenRouter / Groq / Gemini / DeepSeek / Together / Ollama / custom) for prompt-based classification, **SQLite**, vanilla web UI.
 
