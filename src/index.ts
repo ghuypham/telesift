@@ -15,13 +15,28 @@ import {
 } from "./activity";
 
 const MAX_INFLIGHT = 6;
+// Cap per-call wall time so a stalled LLM/network request can't pin a slot
+// forever and starve the queue. 60s is generous for classify (typical < 3s)
+// and well below provider SDK defaults (Anthropic SDK = 10min).
+const LLM_TIMEOUT_MS = 60_000;
 let inflight = 0;
 const queue: Array<() => void> = [];
 async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
   if (inflight >= MAX_INFLIGHT) await new Promise<void>((res) => queue.push(res));
   inflight++;
-  try { return await fn(); }
-  finally {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      fn(),
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`LLM call exceeded ${LLM_TIMEOUT_MS}ms timeout`)),
+          LLM_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
     inflight--;
     const next = queue.shift();
     if (next) next();
