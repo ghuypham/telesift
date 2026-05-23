@@ -18,3 +18,4 @@ Thumbs.db
 # Local workflow artifacts (Claude Code config + planning history)
 .claude/
 plans/
+.gitnexus
